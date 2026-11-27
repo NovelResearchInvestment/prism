@@ -6,7 +6,7 @@ name: macOS
 on:
   workflow_dispatch:
   push:
-    branches: [master, macos]
+    branches: [master, macos, nri]
 
 jobs:
   build:
@@ -49,6 +49,17 @@ jobs:
       - name: System proxy calls without sudo
         if: ${{ !cancelled() }}
         run: bash scripts/ci/mac-sysproxy-test.sh
+
+      # The live tests change this runner's network settings for a moment
+      # and put them back (fork-only: they are not in upstream's workflow).
+      - name: Live tests (system proxy, DNS, scoped default route)
+        if: ${{ !cancelled() }}
+        run: |
+          PRISM_SYSPROXY_LIVE=1 PRISM_SYSPROXY_ADDR=127.0.0.1:7890 cargo test -p prism sysproxy -- --ignored --nocapture
+          PRISM_DNS_LIVE=1 cargo test -p prism macdns -- --ignored --nocapture
+          BIN=$(cargo test -p prism-core --lib --no-run 2>&1 | sed -n 's/.*unittests src\/lib.rs (\(.*\))/\1/p')
+          test -x "$BIN"
+          sudo PRISM_ROUTE_LIVE=1 "$BIN" scoped_default --ignored --nocapture
 
       - name: Bundle
         if: ${{ !cancelled() }}
