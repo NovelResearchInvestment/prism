@@ -131,12 +131,15 @@ async fn get_state(app: AppHandle, st: State<'_, AppState>) -> Res<Snapshot> {
     }
     let (on, server) = sysproxy::get();
     let path = |k| core::core_binary(&st.store, &s, k);
-    let running = st.core.running().await;
-    // Every snapshot asks, so a service that hangs must not hold the UI up.
-    let blocking = kill_switch_blocking(Duration::from_secs(2)).await;
-    let service_recovery = if tunsvc::state() == tunsvc::State::Running {
-        tokio::time::timeout(Duration::from_secs(2), tunsvc::status()).await.ok().and_then(Result::ok).filter(|s| s.recovery_supported).map(|s| s.recovery)
+    // Every snapshot asks the service, so one that hangs must not hold the UI
+    // up: all of these questions share one 2 s deadline.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let running = tokio::time::timeout_at(deadline, st.core.running()).await.ok().flatten();
+    let service = if tunsvc::state() == tunsvc::State::Running {
+        tokio::time::timeout_at(deadline, tunsvc::status()).await.ok().and_then(Result::ok)
     } else { None };
+    let blocking = cfg!(windows) && service.as_ref().is_some_and(|s| s.kill_switch && !s.running);
+    let service_recovery = service.filter(|s| s.recovery_supported).map(|s| s.recovery);
     static LAST_BLOCKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if blocking && !LAST_BLOCKING.swap(blocking, std::sync::atomic::Ordering::Relaxed) {
         st.core.push_log(&app, "[prism] 断网保护已触发：内核已退出，网络被拦截".into());
