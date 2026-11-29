@@ -19,7 +19,7 @@ pub use prism_service::client::State;
 pub const NEED_UPDATE: &str = "NEED_SERVICE_UPDATE: TUN 服务中的内核与当前版本不一致，需要更新服务";
 
 /// macOS: pf lets only Prism's utun and the cores out, so Tailscale can't run.
-pub const KILL_SWITCH_TAILSCALE: &str = "macOS 上的断网保护目前不支持 Tailscale：开启断网保护后 Tailscale 无法联网，请先关闭「Tailscale 组网保护」或断网保护";
+pub const KILL_SWITCH_TAILSCALE: &str = "macOS 上的断网保护目前不支持 Tailscale：开启断网保护后 Tailscale 无法联网，请先在 Tailscale 页关闭「Prism TUN 组网直连」，或关闭断网保护";
 
 /// The kill switch is available on this platform at all.
 pub const KILL_SWITCH_PLATFORM: bool = cfg!(any(windows, target_os = "macos"));
