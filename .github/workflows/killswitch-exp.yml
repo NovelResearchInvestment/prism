@@ -1,0 +1,21 @@
+name: Kill-switch experiments
+
+# Fork-only feasibility experiments for the macOS kill switch design.
+on:
+  workflow_dispatch:
+  push:
+    branches: [nri, exp/macos-killswitch]
+    paths: ['.github/killswitch-exp/**', '.github/workflows/killswitch-exp.yml']
+
+jobs:
+  exp:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: pf utun and group experiments (root)
+        run: sudo -E bash .github/killswitch-exp/exp.sh
