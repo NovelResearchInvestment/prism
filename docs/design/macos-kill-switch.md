@@ -62,27 +62,27 @@ pf 只能按 socket 所属的有效用户或有效组匹配，不能按程序路
 
 ```
 # 1. 回环
-pass  out quick on lo0 all
+pass  out quick on lo0 all no state
 # 2. 进入 TUN 的流量（普通应用的流量从这里进隧道）；按地址认出 utun，见 2.4
-pass  out quick on utun4 all
+pass  out quick on utun4 all no state
 # 3. 内核自己的 TCP/UDP 连接（节点、内核自己的 DNS）
-pass  out quick proto { tcp, udp } from any to any group 333
+pass  out quick proto { tcp, udp } from any to any group 333 flags any keep state
 # 4. 其余所有发往 53 端口的 DNS，一律拦截（包括发往路由器的）
 block drop out quick proto { tcp, udp } from any to any port 53
 # 5. DHCP 和 DHCPv6
-pass  out quick proto udp from any port 68 to any port 67
-pass  out quick inet6 proto udp from any port 546 to any port 547
+pass  out quick proto udp from any port 68 to any port 67 keep state
+pass  out quick inet6 proto udp from any port 546 to any port 547 keep state
 # 6. 当前网卡所在的子网（括号表示网卡地址变化时 pf 自动更新）
-pass  out quick to (en0:network)
-pass  out quick to (en7:network)
+pass  out quick to (en0:network) flags any keep state
+pass  out quick to (en7:network) flags any keep state
 # 7. 本地链路和本地组播：IPv6 邻居发现和路由通告、mDNS/Bonjour、AirDrop、SSDP、广播
-pass  out quick inet  to { 169.254.0.0/16, 224.0.0.0/24, 239.255.255.250, 255.255.255.255 }
-pass  out quick inet6 to { fe80::/10, ff02::/16 }
+pass  out quick inet  to { 169.254.0.0/16, 224.0.0.0/24, 239.255.255.250, 255.255.255.255 } flags any keep state
+pass  out quick inet6 to { fe80::/10, ff02::/16 } flags any keep state
 # 8. 其余全部拦截
 block drop out quick all
 ```
 
-已经用 `pfctl -nvf` 只做语法检查验证过（不加载）。pf 会把同为 `pass quick` 的相邻规则重新排序，但不会把它们挪到第 4 条拦截规则前后，所以语义不变。
+已经用 `pfctl -nvf` 只做语法检查验证过（不加载）；这就是 `killswitch_mac.rs` 的 `rules()` 生成的内容（`flags any` 和 `no state` 的作用见 2.5「已经建立的连接」）。pf 会把同为 `pass quick` 的相邻规则重新排序，但不会把它们挪到第 4 条拦截规则前后，所以语义不变。
 
 几点说明：
 
