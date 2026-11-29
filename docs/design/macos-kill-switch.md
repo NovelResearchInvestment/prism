@@ -174,6 +174,14 @@ sudo pfctl -a com.apple/100.PrismKillSwitch -F all
    - 这个组里进程发出的 ICMP 被拦。
 3. **mihomo 和 sing-box 冷启动**：断网保护开着、还没有 TUN 时，能用 2.6 的设置解析节点域名并建好隧道。
 
+**结果（2026-11-29，GitHub macOS 15.7 Intel 和 15.8 Apple 芯片 runner，两台结果相同）**：全部通过。脚本在 fork 的 `exp/macos-killswitch` 分支（`.github/killswitch-exp/`）。
+
+- E0：主规则集里本来就有 `anchor "com.apple/*"`，`pfctl -E` 能拿到令牌。
+- 实验 1：经 utun 发出的 UDP 在 `block drop out quick` 下被丢弃；先加 `pass out quick on utunN all` 后能送达。
+- 实验 2：root 进程不带组时 TCP、UDP、ICMP 都被拦；有效组设为该组后 TCP、UDP 放行，ICMP 仍被拦。
+- 实验 3：节点域名只能通过公网 DNS 解析。系统解析（`getaddrinfo`）不论带不带组都被拦，证明走系统 DNS 的程序过不去；mihomo 1.19.34（Prism 补的 DNS 配置）和 sing-box 1.14.4（Prism 的 `local` DoH 解析器）都能自己解析节点域名并经节点连通。另外，**不开 DNS 模块的 mihomo 也能连通**，说明它解析节点域名时也是自己发查询，不经过 `mDNSResponder`。
+- 还没测：prism-core 冷启动。代码上 TUN 模式只用自己的 DNS 模块，但要确认 TUN 建好之前（还没绑定物理网卡时）解析节点不会退回系统 DNS。放进实现阶段的测试 2。
+
 ### 5.2 实现后的测试
 
 1. 打开断网保护后，非内核进程的直连全部失败：IPv4 和 IPv6、TCP 和 UDP，以及发往路由器 53 端口的 DNS；同时通过隧道访问正常。
