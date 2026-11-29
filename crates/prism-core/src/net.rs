@@ -184,10 +184,12 @@ async fn resolve_inner(host: &str, port: u16, proxy: bool) -> io::Result<Vec<Soc
     }
     // A core still being built (provider downloads at startup): its own DNS
     // module first. Under a kill switch the system resolver can't get out.
+    // Bounded, so an unreachable upstream doesn't hold up a start that the
+    // system resolver could serve.
     if let Ok(r) = BUILDING.try_with(|r| r.clone()) {
-        let ips = if proxy { r.lookup_proxy(h).await } else { r.lookup(h).await };
-        match ips {
-            Ok(ips) if !ips.is_empty() => return Ok(ips.into_iter().map(|ip| SocketAddr::new(ip, port)).collect()),
+        let lookup = async { if proxy { r.lookup_proxy(h).await } else { r.lookup(h).await } };
+        match tokio::time::timeout(Duration::from_secs(4), lookup).await {
+            Ok(Ok(ips)) if !ips.is_empty() => return Ok(ips.into_iter().map(|ip| SocketAddr::new(ip, port)).collect()),
             _ => {}
         }
     }

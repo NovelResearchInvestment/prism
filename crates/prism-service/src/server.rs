@@ -105,6 +105,7 @@ impl State {
             }
             (false, true) => {
                 *ks = None;
+                anyhow::ensure!(crate::killswitch::anchor_empty(), "断网保护规则未能清除，请手动执行：{}", crate::killswitch::manual_recovery());
                 push_log(&self.logs, "[service] 断网保护已解除".into());
             }
             // Rules a crashed service left and couldn't take over go too.

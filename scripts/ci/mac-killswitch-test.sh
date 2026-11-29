@@ -99,6 +99,9 @@ check "direct ping is blocked" "! direct_ping"
 
 sudo pfctl -a "$ANCHOR" -F all >/dev/null 2>&1
 check "flushed rules come back within 7 s" "wait_for 7 'rules | grep -q \"on $IF\"'"
+sudo pfctl -d >/dev/null 2>&1
+check "pf turned off by someone else is back on within 3 s" "wait_for 3 'sudo pfctl -s info 2>/dev/null | grep -q \"Status: Enabled\"'"
+check "after pf came back, direct is blocked" "! direct"
 
 sudo pkill -9 -f 'Prism Service/cores/prism-core'
 sleep 3

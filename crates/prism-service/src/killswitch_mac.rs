@@ -247,27 +247,29 @@ impl KillSwitch {
         ensure!(anchor_point_present(), "pf 主规则集里没有 com.apple/* 挂载点（可能被其他软件替换），无法启用断网保护");
         let token = enable_pf().context("启用 pf 失败")?;
         // Recorded before the rules load: a crash right after still clears them.
-        let mut ks = KillSwitch { file: file.into(), gid, token, links: links_from(&interfaces()), expected: String::new(), error: None };
+        let mut ks = KillSwitch { file: file.into(), gid, token, links: Links::default(), expected: String::new(), error: None };
         write_saved(file, &Saved { boot: boot_time(), token: ks.token.clone() })?;
-        ks.apply()?;
+        ks.apply(links_from(&interfaces()))?;
         Ok(ks)
     }
 
-    fn apply(&mut self) -> Result<()> {
-        pfctl(&["-a", ANCHOR, "-f", "-"], Some(&rules(self.gid, &self.links)))?;
+    /// Loads the rules for `links`; they count as applied only once loaded,
+    /// so a failed load is retried on the next tick.
+    fn apply(&mut self, links: Links) -> Result<()> {
+        pfctl(&["-a", ANCHOR, "-f", "-"], Some(&rules(self.gid, &links)))?;
         self.expected = loaded()?;
+        self.links = links;
         Ok(())
     }
 
-    /// Follows interface changes (every second); with `verify`, also checks
-    /// that pf is on and still evaluates our rules, repairing what it can.
-    /// Returns the new error state when it changed.
+    /// Every second: follows interface changes and keeps pf on. With
+    /// `verify`, also checks pf still evaluates our rules, repairing what it
+    /// can. Returns the new error state when it changed.
     pub fn tick(&mut self, verify: bool) -> Option<Option<String>> {
         let links = links_from(&interfaces());
-        let mut result = Ok(());
-        if links != self.links {
-            self.links = links;
-            result = self.apply();
+        let mut result = if links != self.links { self.apply(links) } else { Ok(()) };
+        if result.is_ok() {
+            result = self.keep_enabled();
         }
         if verify && result.is_ok() {
             result = self.repair();
@@ -279,16 +281,20 @@ impl KillSwitch {
         })
     }
 
-    fn repair(&mut self) -> Result<()> {
+    fn keep_enabled(&mut self) -> Result<()> {
         if !pf_enabled() {
             // Someone ran `pfctl -d`, which ignores references: take a new one.
             let old = std::mem::replace(&mut self.token, enable_pf()?);
             release(&old);
             write_saved(&self.file, &Saved { boot: boot_time(), token: self.token.clone() })?;
         }
+        Ok(())
+    }
+
+    fn repair(&mut self) -> Result<()> {
         ensure!(anchor_point_present(), "pf 主规则集里的 com.apple/* 挂载点不见了（可能被其他软件替换），断网保护失效");
         if loaded()? != self.expected {
-            self.apply()?;
+            self.apply(self.links.clone())?;
         }
         Ok(())
     }
@@ -299,10 +305,13 @@ impl KillSwitch {
 }
 
 impl Drop for KillSwitch {
+    /// If the rules won't flush they stay on, and so do pf and the record
+    /// (the caller checks [`anchor_empty`] and reports it).
     fn drop(&mut self) {
-        let _ = flush();
-        release(&self.token);
-        let _ = std::fs::remove_file(&self.file);
+        if flush().is_ok() {
+            release(&self.token);
+            let _ = std::fs::remove_file(&self.file);
+        }
     }
 }
 
