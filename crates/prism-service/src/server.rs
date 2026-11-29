@@ -247,6 +247,7 @@ impl State {
             version: env!("CARGO_PKG_VERSION").into(),
             wintun: self.hash(&self.layout.wintun()),
             kill_switch: self.kill_switch_on(),
+            kill_switch_supported: cfg!(any(windows, target_os = "macos")),
             kill_switch_error: self.kill_switch_error(),
             recovery_supported: true,
             recovery: self.supervisor.lock().unwrap().status.clone(),

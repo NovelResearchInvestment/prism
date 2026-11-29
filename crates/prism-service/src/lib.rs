@@ -203,6 +203,9 @@ pub struct Status {
     /// The kill switch is on (blocking everything if `running` is false).
     #[serde(default)]
     pub kill_switch: bool,
+    /// This service can run the kill switch (macOS needs a recent service).
+    #[serde(default)]
+    pub kill_switch_supported: bool,
     /// macOS: the kill switch is on but can't be kept intact (pf was
     /// replaced or turned off by other software, or the rules won't load).
     #[serde(default)]
