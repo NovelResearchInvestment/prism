@@ -180,7 +180,7 @@ sudo pfctl -a com.apple/100.PrismKillSwitch -F all
 - 实验 1：经 utun 发出的 UDP 在 `block drop out quick` 下被丢弃；先加 `pass out quick on utunN all` 后能送达。
 - 实验 2：root 进程不带组时 TCP、UDP、ICMP 都被拦；有效组设为该组后 TCP、UDP 放行，ICMP 仍被拦。
 - 实验 3：节点域名只能通过公网 DNS 解析。系统解析（`getaddrinfo`）不论带不带组都被拦，证明走系统 DNS 的程序过不去；mihomo 1.19.34（Prism 补的 DNS 配置）和 sing-box 1.14.4（Prism 的 `local` DoH 解析器）都能自己解析节点域名并经节点连通。另外，**不开 DNS 模块的 mihomo 也能连通**，说明它解析节点域名时也是自己发查询，不经过 `mDNSResponder`。
-- 还没测：prism-core 冷启动。代码上 TUN 模式只用自己的 DNS 模块，但要确认 TUN 建好之前（还没绑定物理网卡时）解析节点不会退回系统 DNS。放进实现阶段的测试 2。
+- 还没测：prism-core 冷启动。读代码发现一个风险：`net::resolve_inner` 只有在 DNS 模块已装好（`hub.install` 之后）或已绑定物理网卡（TUN 建好之后）时才拒绝系统 DNS；在此之前，比如 `lib.rs` 的 `build` 下载 proxy-provider 时，会退回系统解析（`lookup_host`，经过 `mDNSResponder`），而断网保护开着时这会被拦。实现时先用测试复现；如果属实，就让 TUN 模式从启动起就只用自己的 DNS 模块解析。放进实现阶段的测试 2。
 
 ### 5.2 实现后的测试
 
