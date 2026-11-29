@@ -93,7 +93,9 @@ pub async fn build(profile: Profile, home: &Path, env: &BuildEnv) -> Result<Core
     // (see `net::with_build_resolver`); groups reach it through `cell` later.
     let cell: outbound::RegistryCell = Arc::new(OnceLock::new());
     let (resolver, dns_warnings) = dns::build(&profile.dns, &profile.hosts, home, cell.clone(), &env.fake_pool);
-    net::with_build_resolver(resolver.clone(), build_with(profile, home, env, cell, resolver, dns_warnings)).await
+    // Boxed: the build future is large, and Windows' 1 MB main-thread stack
+    // overflows in debug builds when it is nested on the stack.
+    net::with_build_resolver(resolver.clone(), Box::pin(build_with(profile, home, env, cell, resolver, dns_warnings))).await
 }
 
 async fn build_with(
